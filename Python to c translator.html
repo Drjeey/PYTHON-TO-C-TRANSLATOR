@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Python → C Translator (Gemini-2.5-flash)</title>
+  <style>
+    body{
+      font-family:Arial,sans-serif;
+      background:#121212;
+      color:#f1f1f1;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      min-height:100vh;
+      margin:0;
+    }
+    .container{
+      width:90%;
+      max-width:800px;
+      background:#1e1e1e;
+      padding:25px;
+      border-radius:10px;
+      box-shadow:0 0 20px rgba(0,0,0,.6);
+    }
+    h1{
+      text-align:center;
+      color:#00bcd4;
+      margin-top:0;
+    }
+    label{
+      display:block;
+      margin:15px 0 5px;
+      font-weight:bold;
+    }
+    textarea{
+      width:100%;
+      min-height:150px;
+      padding:10px;
+      border:none;
+      border-radius:6px;
+      background:#2e2e2e;
+      color:#f1f1f1;
+      font-family:monospace;
+      font-size:14px;
+      resize:vertical;
+    }
+    button{
+      width:100%;
+      padding:12px;
+      margin-top:10px;
+      background:#00bcd4;
+      color:white;
+      font-size:16px;
+      border:none;
+      border-radius:6px;
+      cursor:pointer;
+    }
+    button:hover:not(:disabled){
+      background:#0097a7;
+    }
+    button:disabled{
+      background:#555;
+      cursor:not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Python ➝ C Translator</h1>
+
+    <label for="pyInput">Enter Python code:</label>
+    <textarea id="pyInput" placeholder="print('Hello world')"></textarea>
+
+    <button id="translateBtn">Translate</button>
+
+    <label for="cOutput">Generated C code:</label>
+    <textarea id="cOutput" readonly></textarea>
+
+    <button id="downloadBtn" disabled>Download .c file</button>
+  </div>
+
+  <script>
+    /* ---------- CONFIG ---------- */
+    const MODEL = "gemini-2.5-flash-preview-09-2025";
+    const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
+
+    /* API key once per session */
+    let API_KEY = sessionStorage.getItem("gemini_key");
+    if (!API_KEY) {
+      API_KEY = prompt("Enter your Gemini API key (starts with AIza…):");
+      if (!API_KEY) {
+        alert("Key required to translate.");
+        throw new Error("No API key provided");
+      }
+      sessionStorage.setItem("gemini_key", API_KEY);
+    }
+
+    /* ---------- DOM ---------- */
+    const pyInput  = document.getElementById("pyInput");
+    const cOutput  = document.getElementById("cOutput");
+    const transBtn = document.getElementById("translateBtn");
+    const downBtn  = document.getElementById("downloadBtn");
+
+    /* ---------- LOGIC ---------- */
+    async function pythonToC(code) {
+      const payload = {
+        contents: [{
+          parts: [{ text:
+            "Convert the following Python code into clean, readable C code. " +
+            "Add concise comments explaining the translation:\n\n" + code
+          }]
+        }]
+      };
+
+      const url = `${ENDPOINT}/${MODEL}:generateContent?key=${API_KEY}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const msg = await res.text();
+        throw new Error(`Request failed: ${res.status} – ${msg}`);
+      }
+
+      const data = await res.json();
+      const candidate = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!candidate) throw new Error("Empty response from Gemini");
+      return candidate;
+    }
+
+    /* ---------- EVENTS ---------- */
+    transBtn.addEventListener("click", async () => {
+      const src = pyInput.value.trim();
+      if (!src) return alert("Please paste some Python code first.");
+
+      transBtn.disabled = true;
+      downBtn.disabled  = true;
+      cOutput.value = "⏳ Translating…";
+
+      try {
+        const cCode = await pythonToC(src);
+        cOutput.value = cCode;
+        downBtn.disabled = false;
+      } catch (err) {
+        cOutput.value = `❌ ${err.message}`;
+        console.error(err);
+      } finally {
+        transBtn.disabled = false;
+      }
+    });
+
+    downBtn.addEventListener("click", () => {
+      const blob = new Blob([cOutput.value], { type: "text/plain" });
+      const u    = URL.createObjectURL(blob);
+      const a    = document.createElement("a");
+      a.href     = u;
+      a.download = "translated_code.c";
+      a.click();
+      URL.revokeObjectURL(u);
+    });
+  </script>
+</body>
+</html>
